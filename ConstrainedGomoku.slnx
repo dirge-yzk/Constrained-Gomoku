@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ConstrainedGomoku.Core/ConstrainedGomoku.Core.csproj" />
+    <Project Path="src/ConstrainedGomoku.Runner/ConstrainedGomoku.Runner.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConstrainedGomoku.Tests/ConstrainedGomoku.Tests.csproj" />
+  </Folder>
+</Solution>
