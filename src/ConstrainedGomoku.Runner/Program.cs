@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using ConstrainedGomoku;
 using ConstrainedGomoku.AI;
@@ -11,101 +10,34 @@ var opts = Options.Parse(args.Skip(1).ToArray());
 string command = args.Length > 0 ? args[0] : "help";
 switch (command)
 {
-    case "arena": return Arena(opts);
+    case "match": return Match.Run(opts);
     case "watch": return Watch(opts);
     case "play": return Play(opts);
+    case "bench": return Bench.Run(opts);
     default:
         Console.WriteLine("""
-            使い方:
-              arena  [--games N] [--time ms] [--seed n] [--cpu-time ms]
-                     SearchAi と HeuristicCpu を先後入れ替えて N 局。
-                     --cpu-time を付けると相手も SearchAi（その持ち時間）にする。
-              watch  [--time ms] [--seed n]   1 局を盤面つきで表示する。
-              play   [--time ms] [--white]    人 対 SearchAi（H8 のように入力。undo / quit）。
+            使い方（対戦者は 種類:持ち時間ms。種類 = cpu / v1 / ab / mcts）:
+              match  [--a ab:300] [--b v1:300] [--games 100] [--plies 4] [--seed 1] [--parallel 8] [--verbose]
+                     決まった序盤を先後入れ替えて指し、A の得点率・Elo 差・先手/後手の勝率を出す。
+              watch  [--black ab:500] [--white cpu]   1 局を手順と盤面つきで表示する。
+              play   [--ai ab:1000] [--white]         人 対 AI（H8 のように入力。undo / quit）。
             共通: [--overline win|neutral|lose] [--four-first]（五と四を同時に作ったら負け）
             """);
         return command == "help" ? 0 : 1;
-}
-
-static int Arena(Options o)
-{
-    int games = o.Int("games", 10);
-    int seed = o.Int("seed", 1);
-    var rules = o.Rules();
-    int aiWins = 0, cpuWins = 0, draws = 0;
-    long totalMoves = 0;
-    double maxMs = 0, sumMs = 0;
-    long aiMoves = 0;
-    string maxAt = "";
-    var reasons = new Dictionary<string, int>();
-    for (int g = 0; g < games; g++)
-    {
-        var ai = new SearchAi(new SearchAiOptions { TimeLimit = TimeSpan.FromMilliseconds(o.Int("time", 300)) });
-        IPlayer opponent = o.Has("cpu-time")
-            ? new SearchAi(new SearchAiOptions { TimeLimit = TimeSpan.FromMilliseconds(o.Int("cpu-time", 300)) })
-            : new HeuristicCpu(seed + g);
-        bool aiBlack = g % 2 == 0;
-        var game = new Game(rules);
-        // 序盤を散らすため、最初の 2 手は乱数で中央付近に置く
-        var rng = new Random(seed * 1000 + g);
-        for (int i = 0; i < 2; i++)
-        {
-            Move m;
-            do m = new Move(rules.BoardSize / 2 + rng.Next(-2, 3), rules.BoardSize / 2 + rng.Next(-2, 3));
-            while (!game.IsLegal(m));
-            game.Play(m);
-        }
-        while (game.Status == GameStatus.Ongoing)
-        {
-            bool aiTurn = (game.ToMove == Stone.Black) == aiBlack;
-            var p = aiTurn ? ai : opponent;
-            var sw = Stopwatch.StartNew();
-            var m = p.ChooseMove(game);
-            sw.Stop();
-            if (aiTurn)
-            {
-                aiMoves++;
-                sumMs += sw.Elapsed.TotalMilliseconds;
-                var r = ai.LastReport!.Reason;
-                if (sw.Elapsed.TotalMilliseconds > maxMs)
-                {
-                    maxMs = sw.Elapsed.TotalMilliseconds;
-                    maxAt = $"第{g + 1}局 {game.History.Count + 1}手目 {r} 深さ{ai.LastReport.Depth}";
-                }
-                reasons[r] = reasons.GetValueOrDefault(r) + 1;
-            }
-            if (!game.IsLegal(m)) throw new InvalidOperationException($"{p.Name} の非合法手 {m}");
-            game.Play(m);
-        }
-        totalMoves += game.History.Count;
-        var aiColor = aiBlack ? Stone.Black : Stone.White;
-        string result;
-        if (game.Status == GameStatus.Draw) { draws++; result = "引き分け"; }
-        else if (game.Winner == aiColor) { aiWins++; result = "AI 勝ち"; }
-        else { cpuWins++; result = "相手 勝ち"; }
-        string how = game.LastOutcome == MoveOutcome.Lose ? "（四で自滅）" : game.LastOutcome == MoveOutcome.Win ? "（五）" : "";
-        Console.WriteLine($"第{g + 1,3}局 AI={(aiBlack ? "黒" : "白")} {game.History.Count,3}手 {result}{how}");
-    }
-    Console.WriteLine();
-    Console.WriteLine($"AI {aiWins} 勝 / 相手 {cpuWins} 勝 / 引分 {draws}  平均 {(double)totalMoves / games:F1} 手");
-    Console.WriteLine($"AI の思考時間 平均 {sumMs / Math.Max(1, aiMoves):F0} ms / 最大 {maxMs:F0} ms（{maxAt}）");
-    Console.WriteLine("AI の手の内訳: " + string.Join(", ", reasons.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}={kv.Value}")));
-    return 0;
 }
 
 static int Watch(Options o)
 {
     var rules = o.Rules();
     var game = new Game(rules);
-    var ai = new SearchAi(new SearchAiOptions { TimeLimit = TimeSpan.FromMilliseconds(o.Int("time", 500)) });
-    var cpu = new HeuristicCpu(o.Int("seed", 1));
+    var black = PlayerSpec.Create(o.Str("black", PlayerSpec.Default + ":500"), o.Int("seed", 1));
+    var white = PlayerSpec.Create(o.Str("white", "cpu"), o.Int("seed", 1) + 1);
     while (game.Status == GameStatus.Ongoing)
     {
-        var p = game.ToMove == Stone.Black ? (IPlayer)ai : cpu;
+        var p = game.ToMove == Stone.Black ? black : white;
         var m = p.ChooseMove(game);
         game.Play(m);
-        string info = p == ai ? $"  [{ai.LastReport!.Reason} d={ai.LastReport.Depth} n={ai.LastReport.Nodes} s={ai.LastReport.Score}]" : "";
-        Console.WriteLine($"{game.History.Count}. {(game.ToMove == Stone.White ? "黒" : "白")}({p.Name}) {m}{info}");
+        Console.WriteLine($"{game.History.Count}. {(game.ToMove == Stone.White ? "黒" : "白")}({p.Name}) {m}  {PlayerSpec.Info(p)}");
     }
     Console.WriteLine(game.Board.Render(game.LastMove));
     Console.WriteLine(Describe(game));
@@ -116,7 +48,7 @@ static int Play(Options o)
 {
     var rules = o.Rules();
     var game = new Game(rules);
-    var ai = new SearchAi(new SearchAiOptions { TimeLimit = TimeSpan.FromMilliseconds(o.Int("time", 1000)) });
+    var ai = PlayerSpec.Create(o.Str("ai", PlayerSpec.Default + ":1000"), o.Int("seed", 1));
     var human = o.Has("white") ? Stone.White : Stone.Black;
     Console.WriteLine($"あなたは{(human == Stone.Black ? "黒(X)・先手" : "白(O)・後手")}。ちょうど 4 つ並べたら負け、5 つで勝ち。");
     while (game.Status == GameStatus.Ongoing)
@@ -143,8 +75,7 @@ static int Play(Options o)
         {
             var m = ai.ChooseMove(game);
             game.Play(m);
-            var r = ai.LastReport!;
-            Console.WriteLine($"AI: {m}  [{r.Reason} 深さ{r.Depth} {r.Nodes}局面 {r.Elapsed.TotalMilliseconds:F0}ms]");
+            Console.WriteLine($"AI: {m}  {PlayerSpec.Info(ai)}");
         }
     }
     Console.WriteLine(game.Board.Render(game.LastMove));
@@ -178,8 +109,11 @@ sealed class Options
     }
 
     public bool Has(string key) => _map.ContainsKey(key);
+
     public int Int(string key, int fallback) =>
         _map.TryGetValue(key, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : fallback;
+
+    public string Str(string key, string fallback) => _map.TryGetValue(key, out var v) && v is not null ? v : fallback;
 
     public GameRules Rules()
     {

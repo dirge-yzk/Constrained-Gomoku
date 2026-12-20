@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ConstrainedGomoku.Tests" />
+    <InternalsVisibleTo Include="ConstrainedGomoku.Runner" />
   </ItemGroup>
 
 </Project>

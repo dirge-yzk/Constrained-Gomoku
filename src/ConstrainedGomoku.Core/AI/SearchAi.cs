@@ -21,7 +21,11 @@ public sealed record SearchAiOptions
 }
 
 /// <summary>直前の思考の記録（デバッグ・UI 表示用）。</summary>
-public sealed record SearchReport(Move Move, string Reason, int Depth, long Nodes, int Score, TimeSpan Elapsed);
+public sealed record SearchReport(Move Move, string Reason, int Depth, long Nodes, int Score, TimeSpan Elapsed)
+{
+    /// <summary>探索の内訳など（デバッグ表示用）。</summary>
+    public string? Detail { get; init; }
+}
 
 /// <summary>
 /// 探索 AI。
