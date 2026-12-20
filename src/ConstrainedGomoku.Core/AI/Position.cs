@@ -46,6 +46,7 @@ internal sealed class Position
     private readonly int[][] _threatWindows = new int[3][];
     private readonly List<int> _affected = new(64);
     private int _affectedWithStone;
+    private readonly bool _track;
     private static readonly bool[] SplitFour = Enumerable.Range(0, 32).Select(Patterns.IsSplitFour).ToArray();
 
     // ハッシュ
@@ -55,8 +56,13 @@ internal sealed class Position
     private static readonly int[] WindowTable = BuildWindowTable();
     private static readonly int[] BaseTable = BuildBaseTable();
 
-    public Position(Board board, GameRules rules, Stone toMove)
+    /// <param name="trackMoveScores">
+    /// true なら手の点を差分で保つ（何度も引くプレイアウト向け）。false なら引くたびに計算する
+    /// （置く・戻すが軽くなるので、葉の多い αβ 向け）。
+    /// </param>
+    public Position(Board board, GameRules rules, Stone toMove, bool trackMoveScores = true)
     {
+        _track = trackMoveScores;
         Rules = rules;
         N = board.Size;
         W = N + 1;
@@ -265,6 +271,14 @@ internal sealed class Position
             if (_near[p] > 0 && _cell[p] == Empty) list.Add(p);
     }
 
+    /// <summary>石から離れた所も含め、color が置いても負けにならない空点を全部集める（近くに無いときの逃げ場）。</summary>
+    public void FarSafeCells(byte color, List<int> list)
+    {
+        list.Clear();
+        foreach (var p in Cells)
+            if (_cell[p] == Empty && _status[color][p] != StLose) list.Add(p);
+    }
+
     /// <summary>color の勝ち点を最大 2 つ探す（勝ち点は必ず石の隣にある）。</summary>
     public int FindWinCells(byte color, out int first, out int second)
     {
@@ -319,8 +333,9 @@ internal sealed class Position
     /// 手の並べ替え用の点：自分の窓の伸び＋相手の窓を潰す分＋脅威になるなら加点。
     /// p を含む窓が変わるまで覚えておく（プレイアウトと並べ替えで何度も引くため）。
     /// </summary>
-    public int MoveScore(int p, byte color) =>
-        _moveScore[color][p] + (_threatWindows[color][p] > 0 ? Patterns.ThreatMoveBonus : 0);
+    public int MoveScore(int p, byte color) => _track
+        ? _moveScore[color][p] + (_threatWindows[color][p] > 0 ? Patterns.ThreatMoveBonus : 0)
+        : ComputeMoveScore(p, color);
 
     private int ComputeMoveScore(int p, byte color)
     {
@@ -425,6 +440,7 @@ internal sealed class Position
     /// <summary>石の並びが変わる窓（p を含む窓）の古い寄与を引く。他の窓は点が変わったときだけ守りの分を直す。</summary>
     private void RemoveStoneWindowTerms()
     {
+        if (!_track) return;
         for (int i = 0; i < _affectedWithStone; i++) Terms(_affected[i], -1);
     }
 
@@ -442,6 +458,15 @@ internal sealed class Position
     /// <summary>集めた窓の点を作り直し、手の点へ新しい寄与を足す（古い寄与は呼ぶ前に引いておく）。</summary>
     private void RescoreAffected()
     {
+        if (!_track)
+        {
+            foreach (var id in _affected)
+            {
+                RescoreWindow(id, Black);
+                RescoreWindow(id, White);
+            }
+            return;
+        }
         for (int i = 0; i < _affected.Count; i++)
         {
             int id = _affected[i];
@@ -579,7 +604,7 @@ internal sealed class Position
         {
             RescoreWindow(id, Black);
             RescoreWindow(id, White);
-            Terms(id, 1);
+            if (_track) Terms(id, 1);
         }
     }
 

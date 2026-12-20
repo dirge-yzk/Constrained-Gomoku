@@ -16,11 +16,12 @@ switch (command)
     case "bench": return Bench.Run(opts);
     default:
         Console.WriteLine("""
-            使い方（対戦者は 種類:持ち時間ms。種類 = cpu / v1 / ab / mcts）:
+            使い方（対戦者は 種類:持ち時間ms[:鍵=値,…]。種類 = ab（既定）/ mcts / mctsmt（並列）/ v1 / cpu）:
               match  [--a ab:300] [--b v1:300] [--games 100] [--plies 4] [--seed 1] [--parallel 8] [--verbose]
                      決まった序盤を先後入れ替えて指し、A の得点率・Elo 差・先手/後手の勝率を出す。
               watch  [--black ab:500] [--white cpu]   1 局を手順と盤面つきで表示する。
               play   [--ai ab:1000] [--white]         人 対 AI（H8 のように入力。undo / quit）。
+              bench                                    高速盤面の操作ごとの速さを測る。
             共通: [--overline win|neutral|lose] [--four-first]（五と四を同時に作ったら負け）
             """);
         return command == "help" ? 0 : 1;

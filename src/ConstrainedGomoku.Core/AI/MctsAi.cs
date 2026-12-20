@@ -30,8 +30,12 @@ public sealed record MctsOptions
     public double VcfTimeShare { get; init; } = 0.15;
     /// <summary>葉を広げるときに手番側の短い VCF を読む深さ（0 で読まない）。見つかれば勝ちと証明する。</summary>
     public int ExpandVcfDepth { get; init; } = 0;
+    /// <summary>自分だけの安全点（相手が置くと負ける点）に打つ手の減点（事前確率とプレイアウトの手選び）。</summary>
+    public int PrivateCellPenalty { get; init; } = 0;
+    /// <summary>安全な空点（どちらかが置ける点）がこの数以下なら、プレイアウトを最後まで指す（0 で使わない）。</summary>
+    public int EndgameSafeCells { get; init; } = 0;
     /// <summary>評価に足す「自分だけの安全点の差」の重み（プレイアウトの終わりと葉の評価で使う）。</summary>
-    public int TerritoryWeight { get; init; } = 0;
+    public int TerritoryWeight { get; init; } = 40;
     /// <summary>前の手で育てた木のうち、実際に進んだ先の部分木を次の手で使い回す。</summary>
     public bool ReuseTree { get; init; } = true;
     /// <summary>並列に育てる木の数（根並列）。1 なら 1 スレッド。強さの測定は 1 で行う。</summary>
@@ -338,6 +342,8 @@ public sealed class MctsAi : IPlayer
             var safe = new List<int>(_tmp.Count);
             foreach (var p in _tmp)
                 if (_pos.Status(p, me) != Position.StLose) safe.Add(p);
+            // 近くに安全な点が無くても、離れた所に残っていればそこへ逃げられる
+            if (safe.Count == 0) _pos.FarSafeCells(me, safe);
             if (safe.Count == 0) { node.Proven = 1; return; }
             SetPending(node, safe, me);
         }
@@ -345,7 +351,7 @@ public sealed class MctsAi : IPlayer
         private void SetPending(Node node, List<int> moves, byte me)
         {
             _scored.Clear();
-            foreach (var p in moves) _scored.Add((p, _pos.MoveScore(p, me)));
+            foreach (var p in moves) _scored.Add((p, Score(p, me)));
             _scored.Sort((a, b) => b.S.CompareTo(a.S));
             int n = _scored.Count;
             node.Pending = new int[n];
@@ -364,6 +370,10 @@ public sealed class MctsAi : IPlayer
             }
         }
 
+        /// <summary>手の点。相手が置くと負ける点（自分だけの安全点）は終盤の蓄えなので、使うと減点する。</summary>
+        private int Score(int p, byte me) =>
+            _pos.MoveScore(p, me) - (_opt.PrivateCellPenalty > 0 && _pos.Status(p, Position.Opp(me)) == Position.StLose ? _opt.PrivateCellPenalty : 0);
+
         /// <summary>葉の局面の、手番側から見た価値（-1〜1）。</summary>
         private double LeafValue()
         {
@@ -372,7 +382,12 @@ public sealed class MctsAi : IPlayer
             byte start = _pos.ToMove;
             int made = 0;
             double result = double.NaN;
-            for (int step = 0; step < _opt.RolloutMoves; step++)
+            // 終盤（安全な空点が少ない）は、どちらが先に安全な点を使い切るかで決まるので最後まで指す
+            int limit = _opt.RolloutMoves;
+            if (_opt.EndgameSafeCells > 0
+                && _pos.SharedSafe + _pos.PrivateSafe(Position.Black) + _pos.PrivateSafe(Position.White) <= _opt.EndgameSafeCells)
+                limit = int.MaxValue;
+            for (int step = 0; step < limit; step++)
             {
                 byte me = _pos.ToMove, opp = Position.Opp(me);
                 if (_pos.WinCount(me) > 0) { result = me == start ? 1 : -1; break; }
@@ -392,12 +407,18 @@ public sealed class MctsAi : IPlayer
                     foreach (var p in _tmp)
                     {
                         if (_pos.Status(p, me) == Position.StLose) continue;
-                        int s = _pos.MoveScore(p, me);
+                        int s = Score(p, me);
                         if (s > s1) { b3 = b2; s3 = s2; b2 = b1; s2 = s1; b1 = p; s1 = s; }
                         else if (s > s2) { b3 = b2; s3 = s2; b2 = p; s2 = s; }
                         else if (s > s3) { b3 = p; s3 = s; }
                     }
-                    if (b1 < 0) { result = me == start ? -1 : 1; break; }
+                    if (b1 < 0)
+                    {
+                        _pos.FarSafeCells(me, _tmp);
+                        if (_tmp.Count == 0) { result = me == start ? -1 : 1; break; }
+                        b1 = _tmp[_rng.Next(_tmp.Count)];
+                        b2 = b3 = -1;
+                    }
                     int r = _rng.Next(6);
                     move = r < 3 || b2 < 0 ? b1 : r < 5 || b3 < 0 ? b2 : b3;
                 }

@@ -22,6 +22,11 @@ static class Bench
         {
             for (int i = 0; i < n; i++) { pos.Make(cands[i % cands.Count]); pos.Unmake(); }
         });
+        var lite = new Position(game.Board, rules, game.ToMove, trackMoveScores: false);
+        Time("Make+Unmake（手の点を保たない）", n, () =>
+        {
+            for (int i = 0; i < n; i++) { lite.Make(cands[i % cands.Count]); lite.Unmake(); }
+        });
         Time("Candidates", n, () =>
         {
             for (int i = 0; i < n; i++) pos.Candidates(cands);

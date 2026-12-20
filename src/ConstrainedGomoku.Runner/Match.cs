@@ -142,7 +142,8 @@ static class Match
 /// <summary>"種類:持ち時間ms" で対戦者を作る。cpu / v1:300 / ab:300 / mcts:300 など。</summary>
 static class PlayerSpec
 {
-    public const string Default = "v1";
+    /// <summary>play / watch の既定の AI（測定でいちばん強かったもの）。</summary>
+    public const string Default = "ab";
 
     public static string Info(IPlayer p) => p switch
     {
@@ -183,6 +184,8 @@ static class PlayerSpec
                 WideningAlpha = D("wa", d.WideningAlpha),
                 ExpandVcfDepth = (int)D("ev", kind == "mctsvcf" ? 4 : 0),
                 ReuseTree = D("ru", 1) > 0,
+                EndgameSafeCells = (int)D("eg", d.EndgameSafeCells),
+                PrivateCellPenalty = (int)D("pp", d.PrivateCellPenalty),
                 TerritoryWeight = (int)D("tw", d.TerritoryWeight),
             });
         }
@@ -196,6 +199,7 @@ static class PlayerSpec
                 LeafVcfDepth = (int)D("lv", d.LeafVcfDepth),
                 LateMoveReduction = D("lmr", 1) > 0,
                 TerritoryWeight = (int)D("tw", d.TerritoryWeight),
+                NextDepthTimeShare = D("nd", d.NextDepthTimeShare),
             });
         }
         return kind switch

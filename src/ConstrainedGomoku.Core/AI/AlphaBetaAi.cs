@@ -17,8 +17,10 @@ public sealed record AlphaBetaOptions
     public int LeafVcfDepth { get; init; } = 0;
     /// <summary>遅い順番の手の深さを 1 減らす（LMR）。</summary>
     public bool LateMoveReduction { get; init; } = true;
+    /// <summary>経過時間がこの割合を超えたら次の深さに入らない。</summary>
+    public double NextDepthTimeShare { get; init; } = 0.9;
     /// <summary>評価に足す「自分だけの安全点の差」の重み。</summary>
-    public int TerritoryWeight { get; init; } = 0;
+    public int TerritoryWeight { get; init; } = 40;
 }
 
 /// <summary>
@@ -80,7 +82,7 @@ public sealed class AlphaBetaAi : IPlayer
         _sw.Restart();
         _nodes = 0;
         _abort = false;
-        _pos = new Position(game.Board, game.Rules, game.ToMove);
+        _pos = new Position(game.Board, game.Rules, game.ToMove, trackMoveScores: false);
         if (_history.Length == 0 || _history[1].Length != _pos.CellArraySize)
             _history = [[], new int[_pos.CellArraySize], new int[_pos.CellArraySize]];
         else
@@ -147,14 +149,15 @@ public sealed class AlphaBetaAi : IPlayer
             depthDone = depth;
             root = root.OrderByDescending(p => p == bestMove ? int.MaxValue : scores.GetValueOrDefault(p, int.MinValue)).ToList();
             if (Math.Abs(bestScore) >= WinThreshold) break;
-            if (_sw.Elapsed > Scale(_opt.TimeLimit, 0.4)) break;
+            // 次の深さは途中で時間切れになっても、先頭（前回の最善手）を読み終えていれば結果を使える
+            if (_sw.Elapsed > Scale(_opt.TimeLimit, _opt.NextDepthTimeShare)) break;
         }
         return Finish(bestMove, reason, depthDone, bestScore);
     }
 
     private int Negamax(int depth, int alpha, int beta, int ply)
     {
-        if ((++_nodes & 1023) == 0 && _sw.Elapsed > _deadline) _abort = true;
+        if ((++_nodes & 255) == 0 && _sw.Elapsed > _deadline) _abort = true;
         if (_abort) return 0;
 
         byte me = _pos.ToMove, opp = Position.Opp(me);
@@ -211,7 +214,13 @@ public sealed class AlphaBetaAi : IPlayer
                 : _pos.MoveScore(p, me) + (p == k0 ? 300 : p == k1 ? 200 : 0) + Math.Min(hist[p] >> 4, 150);
             moves.Add((p, s));
         }
-        if (moves.Count == 0) return -(WinScore - ply - 1);
+        if (moves.Count == 0)
+        {
+            // 近くに安全な点が無くても、離れた所に残っていればそこへ逃げられる
+            _pos.FarSafeCells(me, cands);
+            foreach (var p in cands) moves.Add((p, 0));
+            if (moves.Count == 0) return -(WinScore - ply - 1);
+        }
         moves.Sort((a, b) => b.S.CompareTo(a.S));
 
         int alphaOrig = alpha;
