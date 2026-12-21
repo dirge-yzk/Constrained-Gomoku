@@ -25,6 +25,8 @@ internal sealed class Position
     private readonly int[] _loseCount = new int[3];
     private int _bothLose;
     private readonly int[] _near;
+    private readonly int[] _adj;
+    private readonly bool _adjOnly;
     private readonly int[] _stack;
     private int _sp;
 
@@ -85,6 +87,8 @@ internal sealed class Position
             _status[c] = new byte[CellArraySize];
         }
         _near = new int[CellArraySize];
+        _adj = new int[CellArraySize];
+        _adjOnly = rules.AdjacentOnly;
         _stack = new int[N * N + 1];
         for (int c = 1; c <= 2; c++)
         {
@@ -182,6 +186,9 @@ internal sealed class Position
     public byte this[int p] => _cell[p];
     public bool IsEmpty(int p) => _cell[p] == Empty;
     public bool IsNear(int p) => _near[p] > 0;
+
+    /// <summary>p に今置けるか（空点で、隣接ルールなら石の隣）。</summary>
+    public bool CanPlay(int p) => _cell[p] == Empty && (!_adjOnly || StoneCount == 0 || _adj[p] > 0);
     public static byte Opp(byte c) => (byte)(3 - c);
 
     /// <summary>空点 p に color を置いたときの判定（StNeutral / StWin / StLose）。盤が埋まる引き分けは含まない。</summary>
@@ -272,7 +279,7 @@ internal sealed class Position
             return;
         }
         foreach (var p in Cells)
-            if (_near[p] > 0 && _cell[p] == Empty) list.Add(p);
+            if (_near[p] > 0 && _cell[p] == Empty && (!_adjOnly || _adj[p] > 0)) list.Add(p);
     }
 
     /// <summary>石から離れた所も含め、color が置いても負けにならない空点を全部集める（近くに無いときの逃げ場）。</summary>
@@ -280,7 +287,7 @@ internal sealed class Position
     {
         list.Clear();
         foreach (var p in Cells)
-            if (_cell[p] == Empty && _status[color][p] != StLose) list.Add(p);
+            if (CanPlay(p) && _status[color][p] != StLose) list.Add(p);
     }
 
     /// <summary>color の勝ち点を最大 2 つ探す（勝ち点は必ず石の隣にある）。</summary>
@@ -567,6 +574,7 @@ internal sealed class Position
                 int x = x0 + dx;
                 if ((uint)x >= (uint)N) continue;
                 _near[Index(x, y)] += delta;
+                if (dx is >= -1 and <= 1 && dy is >= -1 and <= 1) _adj[Index(x, y)] += delta;
             }
         }
     }

@@ -83,6 +83,12 @@ public sealed record GameRules
 
     /// <summary>6 個以上の連の扱い（例：XX_XXX の空点を埋める）。</summary>
     public OverlineRule Overline { get; init; } = OverlineRule.Win;
+
+    /// <summary>
+    /// true なら、2 手目以降は既にある石（色は問わない）の周囲 8 マスにしか置けない。
+    /// 遠くの空点へ逃げられなくなり、「自滅しない置き場所が尽きる」局面が早く・局所的に来る。
+    /// </summary>
+    public bool AdjacentOnly { get; init; }
 }
 
 public enum GameStatus

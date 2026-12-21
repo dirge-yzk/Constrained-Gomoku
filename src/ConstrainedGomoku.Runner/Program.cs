@@ -25,6 +25,7 @@ switch (command)
               bench                                    高速盤面の操作ごとの速さを測る。
               tune   [--ai ab:50] [--games 2000]       自己対戦の棋譜から評価の重みを合わせる（Texel tuning）。
             共通: [--overline win|neutral|lose] [--four-first]（五と四を同時に作ったら負け）
+              [--size 15]（盤の一辺） [--adjacent]（石の隣にしか置けない）
             """);
         return command == "help" ? 0 : 1;
 }
@@ -126,6 +127,12 @@ sealed class Options
             "lose" => OverlineRule.Lose,
             _ => OverlineRule.Win,
         };
-        return new GameRules { Overline = overline, FiveBeatsFour = !Has("four-first") };
+        return new GameRules
+        {
+            Overline = overline,
+            FiveBeatsFour = !Has("four-first"),
+            BoardSize = Int("size", 15),
+            AdjacentOnly = Has("adjacent"),
+        };
     }
 }

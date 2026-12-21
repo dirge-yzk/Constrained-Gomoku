@@ -37,7 +37,8 @@ public sealed class Game
     };
 
     public bool IsLegal(Move m) =>
-        Status == GameStatus.Ongoing && Board.InBounds(m.X, m.Y) && Board[m] == Stone.Empty;
+        Status == GameStatus.Ongoing && Board.InBounds(m.X, m.Y) && Board[m] == Stone.Empty
+        && (!Rules.AdjacentOnly || Board.StoneCount == 0 || Board.HasNeighbor(m.X, m.Y));
 
     /// <summary>手番の石を置く。負けになる手（ちょうど四）も合法手で、指せば即負け。</summary>
     public MoveOutcome Play(Move m)
@@ -45,6 +46,7 @@ public sealed class Game
         if (Status != GameStatus.Ongoing) throw new InvalidOperationException("対局は終わっている。");
         if (!Board.InBounds(m.X, m.Y)) throw new ArgumentOutOfRangeException(nameof(m), $"盤外: {m}");
         if (Board[m] != Stone.Empty) throw new InvalidOperationException($"既に石がある: {m}");
+        if (!IsLegal(m)) throw new InvalidOperationException($"石の隣ではない: {m}");
 
         var s = ToMove;
         Board.Place(m.X, m.Y, s);

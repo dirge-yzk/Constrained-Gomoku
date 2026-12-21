@@ -68,7 +68,8 @@ internal sealed class SearchState
             return;
         }
         for (int i = 0; i < _near.Length; i++)
-            if (_near[i] > 0 && Board.At(i) == Stone.Empty) list.Add(i);
+            if (_near[i] > 0 && Board.At(i) == Stone.Empty
+                && (!Rules.AdjacentOnly || Board.HasNeighbor(i % Size, i / Size))) list.Add(i);
     }
 
     public MoveOutcome Preview(int idx, Stone s) => Referee.Preview(Board, Rules, idx % Size, idx / Size, s);

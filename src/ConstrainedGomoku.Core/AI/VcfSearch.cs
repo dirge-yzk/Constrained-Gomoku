@@ -101,7 +101,7 @@ internal sealed class VcfSearch
         else
         {
             foreach (var p in _pos.Cells)
-                if (_pos.IsEmpty(p) && _pos.IsNear(p) && _pos.Status(p, att) == Position.StNeutral && _pos.CouldMakeThreat(p, att))
+                if (_pos.IsNear(p) && _pos.CanPlay(p) && _pos.Status(p, att) == Position.StNeutral && _pos.CouldMakeThreat(p, att))
                     cands.Add(p);
         }
 
@@ -167,7 +167,7 @@ internal static class Tactics
         if (safe.Count == 0)
         {
             foreach (var p in pos.Cells)
-                if (pos.IsEmpty(p) && pos.Status(p, me) != Position.StLose) return (p, "escape", 0);
+                if (pos.CanPlay(p) && pos.Status(p, me) != Position.StLose) return (p, "escape", 0);
             return (cands[0], "no-safe-move", -WinScore);
         }
         return null;

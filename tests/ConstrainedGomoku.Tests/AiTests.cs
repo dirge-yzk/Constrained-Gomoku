@@ -214,6 +214,26 @@ public class AiTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Searchers))]
+    public void PlaysOnlyAdjacentMovesUnderAdjacentRule(string kind)
+    {
+        // 9 路で最後まで指す。盤が埋まりかけて「隣に自滅しない手が無い」局面も通る。
+        var rules = R with { BoardSize = 9, AdjacentOnly = true };
+        for (int seed = 0; seed < 3; seed++)
+        {
+            var g = new Game(rules);
+            var a = MakeSearcher(kind, 20);
+            var b = new HeuristicCpu(seed);
+            while (g.Status == GameStatus.Ongoing)
+            {
+                var m = (g.ToMove == Stone.Black ? a : b).ChooseMove(g);
+                Assert.True(g.IsLegal(m), $"{kind} の {g.History.Count + 1} 手目 {m} は隣接ルールで非合法");
+                g.Play(m);
+            }
+        }
+    }
+
     /// <summary>両者同じ種類の AI で最後まで指し、winner が maxMoves 手以内に勝つこと。</summary>
     private static void PlayOutAndAssertWinner(Game g, Stone winner, int maxMoves, string kind)
     {

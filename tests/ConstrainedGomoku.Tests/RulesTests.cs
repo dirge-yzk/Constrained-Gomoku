@@ -219,6 +219,28 @@ public class GameTests
         Assert.False(Move.TryParse(text, 15, out _));
     }
 
+    [Fact]
+    public void AdjacentOnly_AllowsFirstMoveAnywhereThenOnlyNextToStones()
+    {
+        var g = new Game(GameRules.Default with { AdjacentOnly = true });
+        Assert.True(g.IsLegal(new Move(0, 0)));
+        Play(g, "H8");
+        Assert.True(g.IsLegal(new Move(8, 8)));   // 斜め隣
+        Assert.True(g.IsLegal(new Move(6, 7)));   // 横隣
+        Assert.False(g.IsLegal(new Move(9, 7)));  // 2 マス先
+        Assert.Throws<InvalidOperationException>(() => g.Play(new Move(9, 7)));
+        Play(g, "I8");
+        Assert.True(g.IsLegal(new Move(9, 7)));   // 相手の石の隣でもよい
+    }
+
+    [Fact]
+    public void AdjacentOnly_IsOffByDefault()
+    {
+        var g = new Game();
+        Play(g, "H8");
+        Assert.True(g.IsLegal(new Move(0, 0)));
+    }
+
     private static MoveOutcome Play(Game g, string text)
     {
         Assert.True(Move.TryParse(text, g.Rules.BoardSize, out var m));

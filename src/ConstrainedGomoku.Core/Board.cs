@@ -32,6 +32,15 @@ public sealed class Board
 
     public bool InBounds(int x, int y) => (uint)x < (uint)Size && (uint)y < (uint)Size;
 
+    /// <summary>(x,y) の周囲 8 マスに石（色は問わない）があるか。</summary>
+    public bool HasNeighbor(int x, int y)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx | dy) != 0 && InBounds(x + dx, y + dy) && this[x + dx, y + dy] != Stone.Empty) return true;
+        return false;
+    }
+
     public void Place(int x, int y, Stone stone)
     {
         if (stone == Stone.Empty) throw new ArgumentException("空石は置けない。", nameof(stone));
