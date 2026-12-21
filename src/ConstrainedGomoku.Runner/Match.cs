@@ -186,6 +186,7 @@ static class PlayerSpec
                 ReuseTree = D("ru", 1) > 0,
                 EndgameSafeCells = (int)D("eg", d.EndgameSafeCells),
                 PrivateCellPenalty = (int)D("pp", d.PrivateCellPenalty),
+                Weights = D("ew", 0) == 1 ? EvalWeights.Tuned : null,
                 TerritoryWeight = (int)D("tw", d.TerritoryWeight),
             });
         }
@@ -199,7 +200,10 @@ static class PlayerSpec
                 LeafVcfDepth = (int)D("lv", d.LeafVcfDepth),
                 LateMoveReduction = D("lmr", 1) > 0,
                 TerritoryWeight = (int)D("tw", d.TerritoryWeight),
+                Weights = D("ew", 0) == 1 ? EvalWeights.Tuned : null,
                 NextDepthTimeShare = D("nd", d.NextDepthTimeShare),
+                VcfTimeShare = D("vs", d.VcfTimeShare),
+                EndgameSafeCells = (int)D("eg", d.EndgameSafeCells),
             });
         }
         return kind switch

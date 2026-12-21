@@ -14,6 +14,7 @@ switch (command)
     case "watch": return Watch(opts);
     case "play": return Play(opts);
     case "bench": return Bench.Run(opts);
+    case "tune": return Tune.Run(opts);
     default:
         Console.WriteLine("""
             使い方（対戦者は 種類:持ち時間ms[:鍵=値,…]。種類 = ab（既定）/ mcts / mctsmt（並列）/ v1 / cpu）:
@@ -22,6 +23,7 @@ switch (command)
               watch  [--black ab:500] [--white cpu]   1 局を手順と盤面つきで表示する。
               play   [--ai ab:1000] [--white]         人 対 AI（H8 のように入力。undo / quit）。
               bench                                    高速盤面の操作ごとの速さを測る。
+              tune   [--ai ab:50] [--games 2000]       自己対戦の棋譜から評価の重みを合わせる（Texel tuning）。
             共通: [--overline win|neutral|lose] [--four-first]（五と四を同時に作ったら負け）
             """);
         return command == "help" ? 0 : 1;

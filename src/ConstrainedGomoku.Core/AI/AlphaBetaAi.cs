@@ -20,7 +20,11 @@ public sealed record AlphaBetaOptions
     /// <summary>経過時間がこの割合を超えたら次の深さに入らない。</summary>
     public double NextDepthTimeShare { get; init; } = 0.9;
     /// <summary>評価に足す「自分だけの安全点の差」の重み。</summary>
+    /// <summary>窓の形の点数（null で既定）。</summary>
+    public EvalWeights? Weights { get; init; }
     public int TerritoryWeight { get; init; } = 40;
+    /// <summary>安全な空点がこの数以下の局面は、全部の手を LMR なしで読む（0 で使わない）。</summary>
+    public int EndgameSafeCells { get; init; } = 0;
 }
 
 /// <summary>
@@ -82,7 +86,7 @@ public sealed class AlphaBetaAi : IPlayer
         _sw.Restart();
         _nodes = 0;
         _abort = false;
-        _pos = new Position(game.Board, game.Rules, game.ToMove, trackMoveScores: false);
+        _pos = new Position(game.Board, game.Rules, game.ToMove, trackMoveScores: false, weights: _opt.Weights);
         if (_history.Length == 0 || _history[1].Length != _pos.CellArraySize)
             _history = [[], new int[_pos.CellArraySize], new int[_pos.CellArraySize]];
         else
@@ -101,6 +105,7 @@ public sealed class AlphaBetaAi : IPlayer
         _vcf.Deadline = Scale(_opt.TimeLimit, _opt.VcfTimeShare);
         if (_vcf.Find(_opt.VcfDepth, out int vcfMove)) return Finish(vcfMove, "vcf", 0, WinScore);
 
+        if (_opt.EndgameSafeCells > 0 && _pos.AnySafe <= _opt.EndgameSafeCells) _pos.FarSafeCells(me, safe);
         var root = safe.OrderByDescending(p => _pos.MoveScore(p, me)).ToList();
 
         // 4. 相手の VCF があれば、それを消す手に絞る
@@ -201,8 +206,11 @@ public sealed class AlphaBetaAi : IPlayer
             }
         }
 
+        // 終盤（安全な空点が少ない）は全部の手を、深さを減らさずに読む（安全な点の取り合いを読み切る）
+        bool endgame = _opt.EndgameSafeCells > 0 && _pos.AnySafe <= _opt.EndgameSafeCells;
         var cands = _cands[ply];
-        _pos.Candidates(cands);
+        if (endgame) _pos.FarSafeCells(me, cands);
+        else _pos.Candidates(cands);
         var moves = _moves[ply];
         moves.Clear();
         int k0 = _killers[ply, 0], k1 = _killers[ply, 1];
@@ -225,7 +233,7 @@ public sealed class AlphaBetaAi : IPlayer
 
         int alphaOrig = alpha;
         int best = int.MinValue, bestMove = moves[0].P;
-        int count = Math.Min(moves.Count, _opt.Width);
+        int count = endgame ? moves.Count : Math.Min(moves.Count, _opt.Width);
         for (int i = 0; i < count; i++)
         {
             int p = moves[i].P;
@@ -234,7 +242,7 @@ public sealed class AlphaBetaAi : IPlayer
             if (i == 0) v = -Negamax(depth - 1, -beta, -alpha, ply + 1);
             else
             {
-                int r = _opt.LateMoveReduction && i >= 4 && depth >= 3 && moves[i].S < Patterns.ThreatMoveBonus ? 1 : 0;
+                int r = _opt.LateMoveReduction && !endgame && i >= 4 && depth >= 3 && moves[i].S < Patterns.ThreatMoveBonus ? 1 : 0;
                 v = -Negamax(depth - 1 - r, -alpha - 1, -alpha, ply + 1);
                 if (v > alpha && !_abort && (r > 0 || v < beta)) v = -Negamax(depth - 1, -beta, -alpha, ply + 1);
             }

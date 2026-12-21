@@ -17,7 +17,6 @@ internal sealed class Position
 {
     public const byte Empty = 0, Black = 1, White = 2, Wall = 3;
     public const byte StNeutral = 0, StWin = 1, StLose = 2;
-    public const int ThreatWindowScore = 300;
     private const int NearRadius = 2;
 
     private readonly byte[] _cell;
@@ -53,16 +52,19 @@ internal sealed class Position
     private readonly ulong[][] _zobrist = new ulong[3][];
     private readonly ulong _zobristSide;
 
-    private static readonly int[] WindowTable = BuildWindowTable();
-    private static readonly int[] BaseTable = BuildBaseTable();
+    private readonly int[] WindowTable;
+    private readonly int[] BaseTable;
+    public EvalWeights Weights { get; }
 
     /// <param name="trackMoveScores">
     /// true なら手の点を差分で保つ（何度も引くプレイアウト向け）。false なら引くたびに計算する
     /// （置く・戻すが軽くなるので、葉の多い αβ 向け）。
     /// </param>
-    public Position(Board board, GameRules rules, Stone toMove, bool trackMoveScores = true)
+    public Position(Board board, GameRules rules, Stone toMove, bool trackMoveScores = true, EvalWeights? weights = null)
     {
         _track = trackMoveScores;
+        Weights = weights ?? EvalWeights.Default;
+        (WindowTable, BaseTable) = Weights.GetTables();
         Rules = rules;
         N = board.Size;
         W = N + 1;
@@ -195,7 +197,9 @@ internal sealed class Position
     public int PrivateSafe(byte color) => _loseCount[Opp(color)] - _bothLose;
 
     /// <summary>両者とも安全に置ける空点の数。</summary>
-    public int SharedSafe => N * N - StoneCount - _loseCount[Black] - _loseCount[White] + _bothLose;
+    /// <summary>どちらかが負けずに置ける空点の数。</summary>
+    public int AnySafe => SharedSafe + PrivateSafe(Black) + PrivateSafe(White);
+    public int SharedSafe =>N * N - StoneCount - _loseCount[Black] - _loseCount[White] + _bothLose;
 
     /// <summary>
     /// 窓の形の評価に「自分だけの安全点」の差を足した評価。強い者同士の対局は盤が埋まるまで続き、
@@ -658,62 +662,27 @@ internal sealed class Position
     /// 窓の点。own = 自分の石、dead = 自分が置くと負けになる空点、win = 自分の勝ち点（空点のみ）。
     /// 3 石の窓は「自滅点でない空点を 1 つ埋めて内側空点の四になれる」埋め方の数で点を付ける。
     /// </summary>
-    private static int WindowScore(int own, int dead, int win)
+    /// <summary>評価の特徴量（me から見た差。最後の要素は自分だけの安全点の差）を f に入れる。</summary>
+    public void EvalFeatures(byte me, double[] f)
     {
-        int c = BitOperations.PopCount((uint)own);
-        switch (c)
-        {
-            case 1: return 1;
-            case 2:
-                {
-                    int v = 2;
-                    for (int i = 0; i < 5; i++)
-                        if ((own >> i & 1) == 0 && (dead >> i & 1) == 0 && Good3(own | 1 << i, dead) > 0) v += 3;
-                    return v;
-                }
-            case 3:
-                {
-                    int g = Good3(own, dead);
-                    return g == 0 ? 3 : 10 + 30 * g;
-                }
-            case 4:
-                {
-                    if (!Patterns.IsSplitFour(own)) return 0;
-                    int gap = ~own & 31;
-                    return (win & gap) != 0 ? ThreatWindowScore : 6;
-                }
-            default: return 0;
-        }
-    }
-
-    private static int Good3(int own, int dead)
-    {
-        int g = 0;
-        for (int i = 0; i < 5; i++)
-            if ((own >> i & 1) == 0 && (dead >> i & 1) == 0 && Patterns.IsSplitFour(own | 1 << i)) g++;
-        return g;
-    }
-
-    private static int[] BuildWindowTable()
-    {
-        var t = new int[1 << 15];
-        for (int own = 0; own < 32; own++)
-            for (int dead = 0; dead < 32; dead++)
+        Array.Clear(f);
+        byte opp = Opp(me);
+        for (int id = 0; id < _windowCount; id++)
+            for (byte c = 1; c <= 2; c++)
             {
-                if ((dead & own) != 0) continue;
-                for (int win = 0; win < 32; win++)
+                if (_mask[Opp(c)][id] != 0) continue;
+                int own = _mask[c][id];
+                if (own == 0) continue;
+                int dead = 0, win = 0, b = id * 5;
+                for (int k = 0; k < 5; k++)
                 {
-                    if ((win & (own | dead)) != 0) continue;
-                    t[own << 10 | dead << 5 | win] = WindowScore(own, dead, win);
+                    if ((own >> k & 1) != 0) continue;
+                    byte st = _status[c][_windowCells[b + k]];
+                    if (st == StLose) dead |= 1 << k;
+                    else if (st == StWin) win |= 1 << k;
                 }
+                EvalWeights.AddFeatures(own, dead, win, f, c == me ? 1 : -1);
             }
-        return t;
-    }
-
-    private static int[] BuildBaseTable()
-    {
-        var t = new int[32];
-        for (int m = 0; m < 32; m++) t[m] = WindowScore(m, 0, 0);
-        return t;
+        f[EvalWeights.Count] = PrivateSafe(me) - PrivateSafe(opp);
     }
 }

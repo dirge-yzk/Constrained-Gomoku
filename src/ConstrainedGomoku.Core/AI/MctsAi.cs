@@ -35,6 +35,8 @@ public sealed record MctsOptions
     /// <summary>安全な空点（どちらかが置ける点）がこの数以下なら、プレイアウトを最後まで指す（0 で使わない）。</summary>
     public int EndgameSafeCells { get; init; } = 0;
     /// <summary>評価に足す「自分だけの安全点の差」の重み（プレイアウトの終わりと葉の評価で使う）。</summary>
+    /// <summary>窓の形の点数（null で既定）。</summary>
+    public EvalWeights? Weights { get; init; }
     public int TerritoryWeight { get; init; } = 40;
     /// <summary>前の手で育てた木のうち、実際に進んだ先の部分木を次の手で使い回す。</summary>
     public bool ReuseTree { get; init; } = true;
@@ -81,7 +83,7 @@ public sealed class MctsAi : IPlayer
         _maxDepth = 0;
         _treeStart = TimeSpan.Zero;
         _vcf.Nodes = 0;
-        _pos = new Position(game.Board, game.Rules, game.ToMove);
+        _pos = new Position(game.Board, game.Rules, game.ToMove, weights: _opt.Weights);
         byte me = _pos.ToMove;
 
         if (Tactics.Immediate(_pos, out var safe) is { } quick) return Finish(quick.Move, quick.Reason, quick.Score);
@@ -189,7 +191,7 @@ public sealed class MctsAi : IPlayer
 
         public void Start(Game game, List<int> rootMoves, Stopwatch clock, TimeSpan deadline, bool allowReuse)
         {
-            _pos = new Position(game.Board, game.Rules, game.ToMove);
+            _pos = new Position(game.Board, game.Rules, game.ToMove, weights: _opt.Weights);
             _clock = clock;
             _deadline = deadline;
             Iterations = 0;
