@@ -173,6 +173,13 @@ internal static class Tactics
         return null;
     }
 
+    /// <summary>
+    /// 探索を打ち切る時刻。手を返す処理・時計の確認の間隔・スレッドの切り替えのぶん、持ち時間から少し残す
+    /// （5%、5〜50ms）。
+    /// </summary>
+    public static TimeSpan SafeLimit(TimeSpan limit) =>
+        limit - TimeSpan.FromTicks(Math.Clamp(limit.Ticks / 20, TimeSpan.TicksPerMillisecond * 5, TimeSpan.TicksPerMillisecond * 50));
+
     public static int BestByScore(Position pos, List<int> moves, byte me)
     {
         int best = moves[0], bestScore = int.MinValue;

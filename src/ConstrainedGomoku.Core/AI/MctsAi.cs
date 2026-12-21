@@ -106,7 +106,7 @@ public sealed class MctsAi : IPlayer
 
         _treeStart = _sw.Elapsed;
         // 相手の VCF で候補を絞ったときは、前の木の子と候補が食い違うので使い回さない
-        foreach (var w in _workers) w.Start(game, root, _sw, _opt.TimeLimit, allowReuse: reason == "mcts" && _opt.ReuseTree);
+        foreach (var w in _workers) w.Start(game, root, _sw, Tactics.SafeLimit(_opt.TimeLimit), allowReuse: reason == "mcts" && _opt.ReuseTree);
         if (_workers.Length == 1) _workers[0].Run();
         else Parallel.ForEach(_workers, new ParallelOptions { MaxDegreeOfParallelism = _workers.Length }, w => w.Run());
 
@@ -229,7 +229,8 @@ public sealed class MctsAi : IPlayer
         {
             while (_clock.Elapsed < _deadline)
             {
-                for (int i = 0; i < 32; i++) Iterate();
+                // 時計の確認は数十 ns と軽いので、こまめに見る（序盤は 1 回の反復が 0.3ms ほどかかる）
+                for (int i = 0; i < 4; i++) Iterate();
                 if (_root.Proven != 0) break;
             }
         }

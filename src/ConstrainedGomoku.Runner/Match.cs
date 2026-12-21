@@ -9,7 +9,8 @@ using ConstrainedGomoku.AI;
 /// </summary>
 static class Match
 {
-    public sealed record GameRecord(int Opening, bool ABlack, GameStatus Status, MoveOutcome LastOutcome, int Moves, double AMaxMs, double BMaxMs);
+    public sealed record GameRecord(int Opening, bool ABlack, GameStatus Status, MoveOutcome LastOutcome, int Moves, double AMaxMs, double BMaxMs,
+        List<double> ATimes, List<double> BTimes, string AWorst, string BWorst);
 
     public static int Run(Options o)
     {
@@ -50,6 +51,9 @@ static class Match
         var game = new Game(rules);
         foreach (var m in opening) game.Play(m);
         double aMax = 0, bMax = 0;
+        var aTimes = new List<double>();
+        var bTimes = new List<double>();
+        string aWorst = "", bWorst = "";
         while (game.Status == GameStatus.Ongoing)
         {
             bool aTurn = (game.ToMove == Stone.Black) == aBlack;
@@ -57,11 +61,20 @@ static class Match
             var sw = Stopwatch.StartNew();
             var m = p.ChooseMove(game);
             double ms = sw.Elapsed.TotalMilliseconds;
-            if (aTurn) aMax = Math.Max(aMax, ms); else bMax = Math.Max(bMax, ms);
+            if (aTurn)
+            {
+                aTimes.Add(ms);
+                if (ms > aMax) { aMax = ms; aWorst = $"{game.History.Count + 1} 手目 {PlayerSpec.Info(p)}"; }
+            }
+            else
+            {
+                bTimes.Add(ms);
+                if (ms > bMax) { bMax = ms; bWorst = $"{game.History.Count + 1} 手目 {PlayerSpec.Info(p)}"; }
+            }
             if (!game.IsLegal(m)) throw new InvalidOperationException($"{p.Name} の非合法手 {m}");
             game.Play(m);
         }
-        return new GameRecord(openingId, aBlack, game.Status, game.LastOutcome, game.History.Count, aMax, bMax);
+        return new GameRecord(openingId, aBlack, game.Status, game.LastOutcome, game.History.Count, aMax, bMax, aTimes, bTimes, aWorst, bWorst);
     }
 
     /// <summary>中央付近に乱数で plies 手置く。終局・即勝ちの脅威がある局面は作り直す。</summary>
@@ -124,9 +137,21 @@ static class Match
         Console.WriteLine($"先手（黒）勝率 {(double)blackWin / n:P1}  後手（白）勝率 {(double)whiteWin / n:P1}  引分 {(double)draw / n:P1}");
         Console.WriteLine($"  A: 黒番 {aWinAsBlack}/{half} 勝 ({(double)aWinAsBlack / half:P0})  白番 {aWinAsWhite}/{half} 勝 ({(double)aWinAsWhite / half:P0})");
         Console.WriteLine($"  B: 黒番 {bWinAsBlack}/{half} 勝 ({(double)bWinAsBlack / half:P0})  白番 {bWinAsWhite}/{half} 勝 ({(double)bWinAsWhite / half:P0})");
+        Console.WriteLine($"1 手の思考時間  A {TimeStats(rs.SelectMany(r => r.ATimes))} / B {TimeStats(rs.SelectMany(r => r.BTimes))}");
         Console.WriteLine($"1 手の最大思考時間  A {rs.Max(r => r.AMaxMs):F0} ms / B {rs.Max(r => r.BMaxMs):F0} ms");
+        Console.WriteLine($"  A の最長: {rs.MaxBy(r => r.AMaxMs)!.AWorst}");
+        Console.WriteLine($"  B の最長: {rs.MaxBy(r => r.BMaxMs)!.BWorst}");
         int distinct = rs.Select(r => (r.Opening, r.ABlack, r.Moves, r.Status)).Distinct().Count();
         Console.WriteLine($"（区別できる対局 {distinct}/{n}）");
+        Console.WriteLine($"GC: 停止合計 {GC.GetTotalPauseDuration().TotalMilliseconds:F0} ms、回数 gen0 {GC.CollectionCount(0)} / gen1 {GC.CollectionCount(1)} / gen2 {GC.CollectionCount(2)}、{(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")}");
+    }
+
+    private static string TimeStats(IEnumerable<double> times)
+    {
+        var t = times.Order().ToArray();
+        if (t.Length == 0) return "-";
+        double P(double q) => t[Math.Min(t.Length - 1, (int)(q * t.Length))];
+        return $"中央 {P(0.5):F0} / 99% {P(0.99):F0} / 99.9% {P(0.999):F0} ms";
     }
 
     private static double GameScore(GameRecord r) =>

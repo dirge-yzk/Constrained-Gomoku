@@ -118,7 +118,7 @@ public sealed class AlphaBetaAi : IPlayer
         _vcf.ClearCache();
 
         // 5. 反復深化
-        _deadline = _opt.TimeLimit;
+        _deadline = Tactics.SafeLimit(_opt.TimeLimit);
         int bestMove = root[0], bestScore = 0, depthDone = 0;
         var scores = new Dictionary<int, int>();
         for (int depth = 1; depth <= _opt.MaxDepth; depth++)

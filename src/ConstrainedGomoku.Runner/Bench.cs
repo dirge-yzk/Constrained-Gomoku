@@ -18,6 +18,20 @@ static class Bench
         Console.WriteLine($"{game.History.Count} 手目の局面、候補 {cands.Count} 点");
         int n = 200_000;
 
+        foreach (var spec in new[] { "ab:300", "mcts:300" })
+        {
+            var ai = PlayerSpec.Create(spec, 1);
+            ai.ChooseMove(game);   // JIT と初回の確保を除く
+            long b0 = GC.GetTotalAllocatedBytes(true);
+            int g0 = GC.CollectionCount(0), g2 = GC.CollectionCount(2);
+            var pause0 = GC.GetTotalPauseDuration();
+            const int moves = 5;
+            for (int i = 0; i < moves; i++) ai.ChooseMove(game);
+            Console.WriteLine($"{spec,-10} 1 手あたり確保 {(GC.GetTotalAllocatedBytes(true) - b0) / moves / 1e6:F1} MB、" +
+                $"GC gen0 {GC.CollectionCount(0) - g0} 回 / gen2 {GC.CollectionCount(2) - g2} 回、停止 {(GC.GetTotalPauseDuration() - pause0).TotalMilliseconds:F0} ms（{moves} 手）");
+        }
+        if (o.Has("alloc-only")) return 0;
+
         Time("Make+Unmake", n, () =>
         {
             for (int i = 0; i < n; i++) { pos.Make(cands[i % cands.Count]); pos.Unmake(); }
