@@ -124,6 +124,8 @@ public sealed class MctsAi : IPlayer
         }
         var win = visits.Where(kv => kv.Value.Win).Select(kv => (int?)kv.Key).FirstOrDefault();
         if (win is { } wm) return Finish(wm, "mcts-proven", Tactics.WinScore);
+        // VCF で時間を使い切り、木を 1 回も広げられなかったときは並べ替えの先頭
+        if (visits.Count == 0) return Finish(root[0], reason, 0);
         var ordered = visits.OrderByDescending(kv => kv.Value.N).ToList();
         var best = ordered.FirstOrDefault(kv => kv.Value.Lost == 0);
         if (best.Equals(default(KeyValuePair<int, (long, double, bool, int)>))) best = ordered[0];
